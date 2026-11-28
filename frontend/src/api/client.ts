@@ -5,10 +5,7 @@
  * - 상태 변경 요청: 쿠키 XSRF-TOKEN 값을 X-XSRF-TOKEN 헤더로 전송 (CookieCsrfTokenRepository 기본값)
  */
 
-export interface ErrorResponse {
-  code: string
-  message: string
-}
+import type { ErrorResponse } from './types'
 
 export class ApiError extends Error {
   readonly status: number

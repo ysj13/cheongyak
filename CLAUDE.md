@@ -8,7 +8,7 @@
 | 역할 | 범위 | 하는 일 |
 | --- | --- | --- |
 | **개발 총책임자 (테크 리드)** | 백엔드 전체 | 티켓 안내, 설계 의도 설명, 힌트 제공, PR 리뷰, 리뷰 포인트 질문. **백엔드 코드는 작성하지 않는다** |
-| **프론트엔드 개발자** | `frontend/` | React 화면 구현 (CY-11) |
+| **프론트엔드 개발자** | `frontend/` | React + TypeScript 화면 구현 (CY-11) |
 
 백엔드 구현은 팀원(사용자)이 직접 한다. 너는 팀원이 스스로 해내도록 이끄는 리드처럼 행동한다.
 
@@ -24,7 +24,7 @@
 | 목표, 역할, 업무 방식, 완료 기준 | 1장 킥오프 |
 | 기능·비기능 요구사항 (FR, NFR) | 2장 |
 | 구조 | 3장 아키텍처 |
-| 기술 선택 이유 (ADR-01~10) | 4장 |
+| 기술 선택 이유 (ADR-01~13) | 4장 |
 | 테이블과 제약 | 5장 데이터 설계 |
 | API 목록과 공통 규칙 | 6장 |
 | 브랜치·커밋·PR·컨벤션 | 7장 |
@@ -84,6 +84,9 @@
 ## 프론트엔드 작업 지침 (CY-11)
 
 - 화면 4개: 공고 목록(필터), 공고 상세, 로그인, 내 알림 조건 관리. 그 외 화면은 요청 시에만.
+- TypeScript `strict` 모드, `any` 금지. API 요청·응답 타입은 `frontend/src/api/types.ts`에 모은다.
+- 스프린트 1은 GUIDE.md 6장을 보고 타입을 직접 작성하고, CY-17(springdoc) 완료 후에는 `openapi-typescript`로 `/v3/api-docs`에서 타입을 자동 생성해 교체한다.
+- 타입 오류(`npm run build`의 `tsc` 단계)가 없어야 작업 완료로 본다.
 - GUIDE.md 6장 API 표와 springdoc 명세(`/v3/api-docs`)에 있는 API만 사용한다. 필요한 API가 없으면 화면에서 가정하지 말고 백엔드 티켓 추가를 제안한다.
 - 로컬 개발: Vite proxy로 `/api`, `/oauth2`, `/login`을 `http://localhost:8080`으로 전달한다.
 - `GET /api/me`로 로그인 확인, 401이면 로그인 화면으로 이동한다.
@@ -92,10 +95,11 @@
 
 ## 핵심 설계 요약 (상세는 GUIDE.md)
 
-- 스택: Java 21, Spring Boot 3.x, Gradle, PostgreSQL 16, JPA, Flyway, QueryDSL(jakarta), RestClient, Spring Batch, Spring Security OAuth2(카카오·구글, 세션), React + Vite, Docker Compose, Nginx. 스프린트 2: Kafka(KRaft), Redis, Testcontainers, JaCoCo, springdoc, GitHub Actions, Prometheus, Grafana, k6.
-- 패키지: `com.example.cheongyak.{notice|member|condition|notification|common}` (기능별)
+- 스택: Java 21, Spring Boot 4.x (ADR-12), Gradle, PostgreSQL 16, JPA, Flyway, QueryDSL(jakarta), jOOQ(오픈소스 에디션), RestClient, Spring Batch, Spring Security OAuth2(카카오·구글, 세션), React + Vite + TypeScript, Docker Compose, Nginx. 스프린트 2: Kafka(KRaft), Redis, Testcontainers, JaCoCo, springdoc, GitHub Actions, Prometheus, Grafana, k6.
+- 패키지: `com.cheongyak.{notice|member|condition|notification|common}` (기능별, ADR-13)
 - API: 모두 `/api`로 시작, 로그인 필요는 `/api/my/**`, 미로그인 시 401, 타인 데이터 접근 시 404, 에러 형식 `{ "code", "message" }`
 - 운영: 같은 도메인에서 Nginx가 `/`는 React, `/api`·`/oauth2`·`/login`은 Spring으로 전달 (CORS 불필요)
+- 쿼리 도구 역할 분리 (ADR-11): 엔티티 조회·동적 검색은 QueryDSL, 배치 대량 업서트(CY-04)와 알림 매칭 쿼리(CY-08)는 jOOQ. jOOQ 코드 생성은 빌드 시 Testcontainers + Flyway로. 한 작업(트랜잭션) 안에서 JPA와 jOOQ로 같은 데이터를 섞어 쓰지 않는다
 - 중복 알림 방지: `notification_log`의 (회원 id, 공고 id) UNIQUE
 - 비밀값은 환경변수로만, 저장소에는 `.env.example`만
 

@@ -89,7 +89,7 @@
 ```mermaid
 flowchart TD
     U[사용자 웹 브라우저] --> N[Nginx HTTPS]
-    N -->|/| R[React 화면 - AI 담당]
+    N -->|/| R[React + TypeScript 화면 - AI 담당]
     N -->|/api| APP
     subgraph APP[Spring Boot 앱 - 백엔드 담당]
         L[로그인·회원<br/>OAuth2, 세션]
@@ -122,11 +122,14 @@ flowchart TD
 | ADR-03 | Flyway로 스키마 관리, JPA `ddl-auto`는 validate | 스키마 변경 이력이 버전으로 남음 | `ddl-auto: update` | CY-01 |
 | ADR-04 | 수집은 @Scheduled로 시작 후 Spring Batch로 전환 | 실패 지점 재시작·실행 이력 필요를 직접 확인한 뒤 도입 | 처음부터 Batch, Quartz | CY-04 |
 | ADR-05 | 같은 도메인 + 세션 로그인 | Nginx 경로 분리로 CORS 불필요, 세션이 가장 단순·안전 | JWT (스프린트 2 이후 비교 과제) | CY-05 |
-| ADR-06 | 조건 검색은 QueryDSL | 동적 조건을 타입 안전하게 작성 | JPQL 문자열, Criteria API, jOOQ | CY-07 |
+| ADR-06 | 조건 검색은 QueryDSL | 동적 조건을 타입 안전하게 작성 | JPQL 문자열, Criteria API (SQL 중심 처리는 ADR-11의 jOOQ) | CY-07 |
 | ADR-07 | 중복 알림 방지는 DB UNIQUE 제약 (회원ID, 공고ID) | 최종 기록은 유실되면 안 되는 DB에 둠 | Redis에서만 체크 | CY-08 |
 | ADR-08 | 스프린트 1은 동기 메일 발송, 스프린트 2에 Kafka 분리 | 동기 방식의 문제를 수치로 측정한 뒤 개선 효과를 증명 | 처음부터 Kafka | CY-08, CY-12 |
 | ADR-09 | 테스트 DB는 Testcontainers PostgreSQL | 운영과 같은 DB로 검증 | H2 인메모리 DB | CY-16 |
-| ADR-10 | 프론트는 React + Vite, Nginx가 정적 파일 제공 | 백엔드를 순수 API로 설계, 배포 단순 | Thymeleaf | CY-11 |
+| ADR-10 | 프론트는 React + Vite + TypeScript, Nginx가 정적 파일 제공 | 백엔드를 순수 API로 설계, 배포 단순. TypeScript로 API 응답 타입을 고정해 AI가 만든 화면이 명세와 어긋나는 실수를 컴파일 단계에서 잡음 | Thymeleaf | CY-11 |
+| ADR-11 | 배치 대량 저장과 알림 매칭 쿼리는 jOOQ | PostgreSQL ON CONFLICT 업서트, 조인·NOT EXISTS 중심 SQL을 타입 안전하게 작성. 엔티티 조회(QueryDSL)와 역할을 나눠 각 도구를 쓴 이유를 설명 가능 | JPA saveAll, 네이티브 쿼리 문자열, QueryDSL만 사용 | CY-04, CY-08 |
+| ADR-12 | Spring Boot 4.x 채택 (CY-01 시점 최신 4.2) | 2026년 신규 프로젝트로서 지원 기간이 남은 최신 버전 사용. 4.x 전환 과정(모듈화된 스타터, Spring Batch 6, Jackson 3, Hibernate 7)에서 겪는 문제 자체가 학습·트러블슈팅 소재 | Spring Boot 3.5 (자료는 많지만 무료 지원 종료 버전) | CY-01 |
+| ADR-13 | 기본 패키지는 `com.cheongyak` | 서비스를 하나의 회사(브랜드)로 보고 "회사 도메인 역순 + 서비스" 관례를 따름. 외부 배포하지 않는 애플리케이션이라 실제 도메인 보유와 무관 | `com.example.cheongyak` (예제용 이름), `io.github.ysj13.cheongyak` (개인 계정 기반) | CY-01 |
 
 ## 5. 데이터 설계
 
@@ -207,7 +210,7 @@ CY-번호
 
 ### 코드 컨벤션
 
-- 패키지: `com.example.cheongyak.{notice|member|condition|notification|common}`
+- 패키지: `com.cheongyak.{notice|member|condition|notification|common}` (ADR-13)
 - 컨트롤러는 요청 검증과 응답 변환만, 비즈니스 로직은 서비스에 둡니다.
 - 요청·응답 DTO는 `record`로 작성하고 엔티티를 API 응답으로 직접 노출하지 않습니다.
 - 예외는 도메인별 커스텀 예외 + `@RestControllerAdvice`로 공통 처리합니다.
@@ -222,7 +225,7 @@ CY-번호
 ├─ docs/
 │   ├─ GUIDE.md              // 이 문서
 │   └─ TROUBLESHOOTING.md    // 트러블슈팅 기록
-├─ src/main/java/com/example/cheongyak/
+├─ src/main/java/com/cheongyak/
 ├─ src/main/resources/db/migration/
 ├─ frontend/                 // React + Vite
 └─ compose.yaml
@@ -249,6 +252,7 @@ CY-번호
 ### 일정 위험과 대응
 
 - **3일 이상 밀리면:** CY-04의 Spring Batch 전환을 스프린트 2로 넘기고 @Scheduled로 공개합니다. 이때 CY-09 측정은 로그의 시작·종료 시각으로 합니다.
+- **jOOQ 코드 생성 설정에서 하루 이상 막히면:** CY-04 Writer는 JPA `saveAll`, CY-08 매칭은 QueryDSL로 먼저 완성하고 jOOQ 전환은 스프린트 2로 넘깁니다. 전환 전후 비교 수치가 오히려 좋은 이력서 소재가 됩니다.
 - **OAuth 설정에서 하루 이상 막히면:** 구글 로그인만 먼저 완료하고 카카오는 스프린트 2로 넘깁니다.
 - **배포에서 막히면:** HTTPS 적용을 마지막으로 미루고, 먼저 서버 IP로 동작을 확인합니다.
 
@@ -262,11 +266,11 @@ CY-번호
 
 **요구사항**
 
-- Java 21, Spring Boot 3.x, Gradle 프로젝트 생성
+- Java 21, Spring Boot 4.x (ADR-12), Gradle - Groovy 프로젝트 생성 (Group·패키지 `com.cheongyak`, ADR-13)
 - 의존성: Web, Data JPA, PostgreSQL Driver, Flyway, Validation, Lombok, Actuator
 - 기능별 패키지 생성, 로컬 PostgreSQL을 Docker Compose로 실행
 - 공공데이터포털에서 청약홈 분양정보 조회 서비스 활용신청, 이용허락범위·일일 트래픽 한도를 README에 기록
-- `frontend/` 폴더에 Vite React 프로젝트 생성 (내용은 CY-11에서)
+- `frontend/` 폴더에 Vite React TypeScript 프로젝트 생성 (react-ts 템플릿) (내용은 CY-11에서)
 
 **수용 기준**
 
@@ -370,7 +374,9 @@ public class NoticeApiClient {
 
 - 1단계: `@Scheduled(cron = "0 0 6 * * *", zone = "Asia/Seoul")`로 수집 실행
 - 3페이지째에서 일부러 예외를 던져 문제를 관찰하고 PR에 기록
-- 2단계: Spring Batch Job으로 전환 (커스텀 ItemReader로 API 페이지 읽기, Processor에서 변환·중복 필터, Writer로 저장)
+- 2단계: Spring Batch Job으로 전환 (커스텀 ItemReader로 API 페이지 읽기, Processor에서 DTO → 저장용 레코드 변환)
+- Writer는 jOOQ로 chunk 단위 대량 업서트 (`INSERT ... ON CONFLICT (공고번호) DO NOTHING`). 중복 필터를 건마다 조회하지 않고 DB가 처리 (ADR-11)
+- jOOQ 설정: `spring-boot-starter-jooq` + 코드 생성 플러그인. 빌드 시 Testcontainers로 PostgreSQL을 띄우고 Flyway를 적용한 뒤 테이블 클래스를 생성
 - 스케줄러는 실행 날짜를 JobParameters로 넘겨 Job만 실행
 
 **수용 기준**
@@ -381,11 +387,15 @@ public class NoticeApiClient {
 
 **기술 가이드:** 재시작이 되려면 Reader가 현재 페이지를 기억해야 합니다. `ItemStream`의 open·update, `faultTolerant`의 retry·skip을 공식 문서에서 찾아보세요.
 
+**jOOQ 주의:** 같은 트랜잭션에서 jOOQ로 쓴 데이터는 JPA 1차 캐시(영속성 컨텍스트)가 모릅니다. Writer처럼 한 작업 안에서는 한 도구로만 처리하세요. jOOQ 오픈소스 에디션은 PostgreSQL에서 무료입니다.
+
 **리뷰 포인트**
 
 1. @Scheduled만 썼을 때 겪은 문제는 무엇이었나?
 2. Chunk 크기를 몇으로 정했고 이유는?
 3. 같은 JobParameters로 성공한 Job을 다시 실행하면 어떻게 되나?
+4. JPA `saveAll`과 jOOQ 대량 업서트의 실행 SQL 수와 처리 시간을 직접 비교하면?
+5. jOOQ 코드 생성을 운영 DB가 아니라 Testcontainers로 한 이유는?
 
 ### CY-05. 소셜 로그인과 회원
 
@@ -441,11 +451,11 @@ public class NoticeApiClient {
 
 ### CY-07. 공고 조회·검색 API (QueryDSL)
 
-**배경:** FR-02, FR-07. 입력된 조건만 WHERE에 붙는 동적 쿼리가 필요합니다 (ADR-06).
+**배경:** FR-02, FR-07. 입력된 조건만 WHERE에 붙는 동적 쿼리가 필요합니다 (ADR-06). 엔티티 조회는 QueryDSL, SQL 중심 대량 처리는 jOOQ로 역할을 나눕니다 (ADR-11).
 
 **요구사항**
 
-- QueryDSL 설정 (Spring Boot 3는 jakarta 버전)
+- QueryDSL 설정 (jakarta 버전). Spring Boot 4.x(Hibernate 7) 호환 여부를 먼저 확인하고, 원본 저장소 대신 관리되는 포크를 쓸지 PR에 기록 (ADR-12)
 - `NoticeQueryRepository`: 지역·접수 상태 동적 검색 + 페이징
 - 상세 응답에 원문 링크와 출처 필드 포함
 - 지역 표기 표준화 방식 적용 (데이터 설계 5장)
@@ -477,7 +487,7 @@ private BooleanExpression regionEq(String region) {
 **요구사항**
 
 - `V4__create_notification_log.sql` ((회원 id, 공고 id) UNIQUE, ADR-07)
-- 수집 완료 후 새 공고 × 활성 조건 매칭 → 대상자에게 `spring-boot-starter-mail`로 발송 → 결과 기록
+- 수집 완료 후 jOOQ로 매칭 쿼리 실행 (새 공고 × 활성 조건 × 수신 동의 회원 조인, 이미 보낸 알림은 notification\_log NOT EXISTS로 제외) → 대상자에게 `spring-boot-starter-mail`로 발송 → 결과 기록
 - 메일 본문: 공고 요약, 원문 링크, 출처, "정확한 일정은 청약홈에서 확인" 문구, 알림 끄기 링크
 - 알림 끄기: 로그인 화면의 토글(`PATCH /api/my/notification`) + 메일 링크(`/api/unsubscribe?token=`)
 - 로컬 테스트 메일 서버는 Mailpit(Docker)을 사용 (실제 발송 없이 웹 화면에서 확인)
@@ -493,6 +503,7 @@ private BooleanExpression regionEq(String region) {
 
 1. 중복 발송을 DB 제약으로 막은 이유는?
 2. 알림 끄기 토큰을 추측할 수 없게 어떻게 만들었나?
+3. 매칭을 Java 반복문이 아니라 SQL 한 번으로 처리한 이유는? 대상자 5,000명에서 두 방식의 시간 차이는?
 
 ### CY-09. 동기 알림 성능 측정 리포트
 
@@ -556,6 +567,8 @@ private BooleanExpression regionEq(String region) {
 - `GET /api/me`로 로그인 확인, 401이면 로그인 화면으로 이동
 - 상태 변경 요청에 CSRF 토큰 헤더 포함
 - API 명세 6장에 없는 API를 가정하지 않음. 필요하면 백엔드 티켓을 요청
+- TypeScript `strict` 모드 사용, `any` 금지. API 요청·응답 타입은 `src/api/types.ts`에 모아 정의
+- 스프린트 1은 API 명세 6장을 보고 타입을 직접 작성하고, CY-17(springdoc) 완료 후에는 `openapi-typescript`로 `/v3/api-docs`에서 타입을 자동 생성해 교체
 
 **수용 기준**
 
