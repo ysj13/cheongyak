@@ -1,0 +1,13 @@
+{
+  "extraKnownMarketplaces": {
+    "glasskit": {
+      "source": {
+        "source": "github",
+        "repo": "ysj13/glasskit"
+      }
+    }
+  },
+  "enabledPlugins": {
+    "glasskit@glasskit": true
+  }
+}
